@@ -125,6 +125,7 @@ roslaunch api_routes api_routes.launch
 | `use_degrees` | `false` | 姿态角单位（true: 角度, false: 弧度） |
 | `odom_topic` | `/mavros/local_position/odom` | 里程计话题路径 |
 | `mqtt_host` / `mqtt_port` | `localhost` / `1883` | MQTT Broker 地址与端口 |
+| `mqtt_username` / `mqtt_password` | 空 / 空 | MQTT 认证用户名与密码，留空则匿名连接；建议配置在 `config/route.yaml` 的 `api_routes` 段 |
 | `web_port` | `8000` | HTTP 与 WebSocket 服务端口 |
 | `cloud_host` / `cloud_port` | `localhost` / `8000` | 云端 HTTP 上报主机与端口 |
 | `abnormal_report_topic` | `/abnormal/report` | 异常报告 ROS 监听话题 |
@@ -132,6 +133,23 @@ roslaunch api_routes api_routes.launch
 | `dynamic_mqtt_pub_topic` | `/api_routes/mqtt/send` | 全量动态 MQTT 发送话题（ROS -> MQTT） |
 | `dynamic_mqtt_sub_topic` | `/api_routes/mqtt/recv` | 全量动态 MQTT 接收话题（MQTT -> ROS） |
 | `dynamic_mqtt_sub_topics`| 无 | 订阅的 MQTT 主题列表（支持数组或逗号隔开，如 `device/$/#`） |
+
+### MQTT 认证配置
+
+用户名与密码通过 `config/route.yaml` 的 `api_routes` 段下发（`api_routes_real.launch` 会加载该文件）：
+
+```yaml
+api_routes:
+  mqtt_username: 'your_user'
+  mqtt_password: 'your_password'
+```
+
+注意事项：
+
+- 两项留空时按**匿名**方式连接，与未做认证改造前行为一致。
+- 密码若为纯数字或布尔值，**必须加引号**，否则会被 YAML 解析成 `int`/`bool`，节点会告警并按空值处理。
+- 当前仅支持明文 `tcp://` 连接 + 用户名密码认证，**未启用 TLS**。信道与 payload 仍为明文，若需链路加密需另行接入 `ssl://` 与 CA 证书。
+
 
 
 

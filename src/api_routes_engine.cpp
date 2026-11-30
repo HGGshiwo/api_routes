@@ -16,12 +16,45 @@ void ApiRoutesEngine::on_start() {
         private_nh_.param("mqtt_host", std::string("localhost"));
     unsigned short mqtt_port = private_nh_.param("mqtt_port", 1883);
 
+    // MQTT 用户名 / 密码认证：一般配置在 config/route.yaml 的 api_routes 段，
+    // 留空则匿名连接（与旧行为一致）
+    // 注意：NodeHandle::param 在类型不匹配时会静默返回默认值（例如密码写成
+    // 纯数字未加引号会被解析成 int），这里显式读取并告警，避免认证静默失效。
+    auto read_mqtt_string_param = [this](const std::string &key) -> std::string {
+      if (!private_nh_.hasParam(key)) {
+        return "";
+      }
+      std::string value;
+      if (private_nh_.getParam(key, value)) {
+        return value;
+      }
+      ROS_WARN_STREAM("[ApiRoutes] 参数 '"
+                      << key
+                      << "' 不是字符串类型（纯数字/布尔值请加引号），"
+                         "已按空值处理，MQTT 认证可能不生效");
+      return "";
+    };
+
+    dk::MqttClientConfig mqtt_cfg;
+    mqtt_cfg.host = mqtt_host;
+    mqtt_cfg.port = mqtt_port;
+    mqtt_cfg.username = read_mqtt_string_param("mqtt_username");
+    mqtt_cfg.password = read_mqtt_string_param("mqtt_password");
+
     load_param();
 
     mqtt_adapter_ =
-        std::make_shared<MqttAdapter>(shared_from_this(), mqtt_host, mqtt_port);
-    ROS_INFO_STREAM("[ApiRoutes] MQTT starting at " << mqtt_host << ":"
-                                                    << mqtt_port);
+        std::make_shared<MqttAdapter>(shared_from_this(), mqtt_cfg);
+    // 打印实际加载到的凭据，便于排查 yaml 未生效 / 参数类型不匹配等问题
+    if (mqtt_cfg.has_credentials()) {
+      ROS_INFO_STREAM("[ApiRoutes] MQTT starting at "
+                      << mqtt_host << ":" << mqtt_port << " (auth: username="
+                      << mqtt_cfg.username << ", password="
+                      << mqtt_cfg.password << ")");
+    } else {
+      ROS_INFO_STREAM("[ApiRoutes] MQTT starting at "
+                      << mqtt_host << ":" << mqtt_port << " (auth: anonymous)");
+    }
 
     int web_port = private_nh_.param("web_port", 8000);
     web_adapter_ = std::make_shared<WebAdapter>(
