@@ -34,6 +34,11 @@ class AbnormalTestHandler(http.server.BaseHTTPRequestHandler):
             content_type = self.headers.get('Content-Type')
             print(f"\n==================== [MockServer Received POST /abnormal/report] ====================")
             print(f"Content-Type: {content_type}")
+            token_header = self.headers.get("token", "")
+            print(f"[token header]: {'(missing)' if not token_header else token_header[:16] + '... (%d chars)' % len(token_header)}")
+            for hk, hv in self.headers.items():
+                if hk.lower() != "content-type":
+                    print(f"  header> {hk}: {hv[:40]}")
 
             form_data = {}
             files_data = []

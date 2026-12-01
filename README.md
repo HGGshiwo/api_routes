@@ -21,6 +21,7 @@
    - 自动注入 `deviceCode`、`mapCoordinate` 与 `gpsLocation`。
    - 解析 `files` 字段：支持网络 URL（cURL 异步下载）与本地路径（读取内容后**自动删除本地源文件**）。
    - 组装 `multipart/form-data` HTTP POST 请求发送至云端上报接口。
+   - 请求头附带 `token: <device_token>` 鉴权（值来自 rosparam `device_token`，每次上报现读）。
 
 5. **设备注册与动态路由**
    - 支持通过 `config/device_code.yaml` 加载或通过 MQTT `$exclusive/register` 动态注册设备代码。
@@ -130,6 +131,7 @@ roslaunch api_routes api_routes.launch
 | `cloud_host` / `cloud_port` | `localhost` / `8000` | 云端 HTTP 上报主机与端口 |
 | `abnormal_report_topic` | `/abnormal/report` | 异常报告 ROS 监听话题 |
 | `abnormal_report_uri` | `/abnormal/report` | 异常报告远程 HTTP 路径 |
+| `device_token` | 无 | 异常上报 HTTP header `token` 的值；支持裸 token 或 `{"X-Device-Token": "..."}` 信封 JSON，每次上报现读 |
 | `dynamic_mqtt_pub_topic` | `/api_routes/mqtt/send` | 全量动态 MQTT 发送话题（ROS -> MQTT） |
 | `dynamic_mqtt_sub_topic` | `/api_routes/mqtt/recv` | 全量动态 MQTT 接收话题（MQTT -> ROS） |
 | `dynamic_mqtt_sub_topics`| 无 | 订阅的 MQTT 主题列表（支持数组或逗号隔开，如 `device/$/#`） |

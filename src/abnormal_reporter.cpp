@@ -16,12 +16,46 @@ static size_t WriteCallback(void *contents, size_t size, size_t nmemb,
     return total_size;
 }
 
+// device_token 参数兼容两种写法，最终都归一成一个裸 token 值：
+//   1) 裸 token：'eyJhbGciOi...'
+//   2) 信封式 JSON：'{"X-Device-Token": "eyJhbGciOi..."}'
+// 归一后的值放进 HTTP header "token: <value>"。
+static std::string extractDeviceToken(const std::string &raw) {
+    const char *ws = " \t\r\n";
+    size_t begin = raw.find_first_not_of(ws);
+    if (begin == std::string::npos) return "";
+    size_t end = raw.find_last_not_of(ws);
+    std::string trimmed = raw.substr(begin, end - begin + 1);
+
+    if (trimmed.front() != '{') return trimmed;
+
+    try {
+        nlohmann::json parsed = nlohmann::json::parse(trimmed);
+        if (parsed.is_object()) {
+            for (auto &el : parsed.items()) {
+                if (el.value().is_string()) {
+                    std::string v = el.value().get<std::string>();
+                    if (!v.empty()) return v;
+                }
+            }
+            return "";
+        }
+        if (parsed.is_string()) return parsed.get<std::string>();
+    } catch (const std::exception &e) {
+        ROS_WARN_STREAM("[AbnormalReporter] device_token 形如 JSON 但解析失败，"
+                        "按裸 token 使用: " << e.what());
+    }
+    return trimmed;
+}
+
 AbnormalReporter::AbnormalReporter(
     ros::NodeHandle &nh, std::shared_ptr<MavlinkTelemetry> telemetry,
-    std::function<std::string()> get_device_code_fn, Config config)
+    std::function<std::string()> get_device_code_fn,
+    std::function<std::string()> get_device_token_fn, Config config)
     : nh_(nh),
       telemetry_(telemetry),
       get_device_code_fn_(std::move(get_device_code_fn)),
+      get_device_token_fn_(std::move(get_device_token_fn)),
       config_(std::move(config)) {}
 
 void AbnormalReporter::start() {
@@ -234,6 +268,21 @@ void AbnormalReporter::processAndUploadAsync(std::string json_str) {
 
     struct curl_slist *headers = nullptr;
     headers = curl_slist_append(headers, "Expect:");
+
+    // 鉴权头：每次上报现读 device_token，参数动态变更后无需重启节点
+    std::string device_token_raw =
+        get_device_token_fn_ ? get_device_token_fn_() : std::string();
+    std::string device_token = extractDeviceToken(device_token_raw);
+    if (device_token.empty()) {
+        ROS_WARN_STREAM("[AbnormalReporter] device_token 未配置或为空，"
+                        "本次上报不带 token header -> " << target_url);
+    } else {
+        std::string token_header = "token: " + device_token;
+        headers = curl_slist_append(headers, token_header.c_str());
+        ROS_INFO_STREAM("[AbnormalReporter] Attached token header: token: "
+                        << device_token.substr(0, 12) << "...("
+                        << device_token.size() << " chars)");
+    }
 
     curl_easy_setopt(curl, CURLOPT_URL, target_url.c_str());
     curl_easy_setopt(curl, CURLOPT_MIMEPOST, mime);

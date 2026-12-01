@@ -23,6 +23,7 @@ class AbnormalReporter {
     AbnormalReporter(ros::NodeHandle &nh,
                      std::shared_ptr<MavlinkTelemetry> telemetry,
                      std::function<std::string()> get_device_code_fn,
+                     std::function<std::string()> get_device_token_fn,
                      Config config);
     ~AbnormalReporter() = default;
 
@@ -39,5 +40,6 @@ class AbnormalReporter {
     ros::Subscriber sub_;
     std::shared_ptr<MavlinkTelemetry> telemetry_;
     std::function<std::string()> get_device_code_fn_;
+    std::function<std::string()> get_device_token_fn_;
     Config config_;
 };

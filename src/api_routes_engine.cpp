@@ -78,9 +78,32 @@ void ApiRoutesEngine::on_start() {
     abnormal_cfg.cloud_port = cloud_port;
     abnormal_cfg.remote_path = abnormal_path;
 
+    // device_token：启动时校验一次类型并打脱敏日志；运行时每次上报现读（见
+    // AbnormalReporter），这样 MQTT 动态注册 / 运维改参数后不用重启节点。
+    // 注意不能用 param(key, std::string("")) 读取，类型不匹配时会静默返回空串。
+    if (private_nh_.hasParam("device_token")) {
+      std::string token_raw;
+      if (private_nh_.getParam("device_token", token_raw)) {
+        ROS_INFO_STREAM("[ApiRoutes] device_token loaded ("
+                        << token_raw.size() << " chars) for abnormal report");
+      } else {
+        ROS_WARN("[ApiRoutes] 参数 'device_token' 不是字符串类型"
+                 "（纯数字/布尔值请加引号），异常上报将不带 token header");
+      }
+    } else {
+      ROS_WARN("[ApiRoutes] 参数 'device_token' 未配置，异常上报将不带 token header");
+    }
+
+    auto get_device_token_fn = [this]() -> std::string {
+      if (!private_nh_.hasParam("device_token")) return "";
+      std::string value;
+      if (!private_nh_.getParam("device_token", value)) return "";
+      return value;
+    };
+
     abnormal_reporter_ = std::make_shared<AbnormalReporter>(
         nh_, telemetry_, [this]() { return device_code_.value_or(""); },
-        abnormal_cfg);
+        get_device_token_fn, abnormal_cfg);
     abnormal_reporter_->start();
 
     cmd_vel_pub_ = nh_.advertise<geometry_msgs::Twist>("cmd_vel", 10);
