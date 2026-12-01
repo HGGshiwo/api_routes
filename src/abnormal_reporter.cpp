@@ -1,6 +1,7 @@
 #include "api_routes/abnormal_reporter.hpp"
 
 #include <boost/filesystem.hpp>
+#include <cctype>
 #include <fstream>
 #include <nlohmann/json.hpp>
 #include <thread>
@@ -46,6 +47,23 @@ static std::string extractDeviceToken(const std::string &raw) {
                         "按裸 token 使用: " << e.what());
     }
     return trimmed;
+}
+
+// 统一的 token header 取值格式：Bearer <token>
+// 参数里如果已经手写了 "Bearer xxx"，不再重复加前缀。
+static std::string toBearerValue(const std::string &token) {
+    if (token.empty()) return "";
+    static const char *kPrefix = "Bearer ";
+    const size_t n = 7;
+    bool has_prefix = token.size() >= n;
+    for (size_t i = 0; has_prefix && i < n; ++i) {
+        if (std::tolower(static_cast<unsigned char>(token[i])) !=
+            std::tolower(static_cast<unsigned char>(kPrefix[i]))) {
+            has_prefix = false;
+        }
+    }
+    if (has_prefix) return token;
+    return std::string(kPrefix) + token;
 }
 
 AbnormalReporter::AbnormalReporter(
@@ -269,10 +287,10 @@ void AbnormalReporter::processAndUploadAsync(std::string json_str) {
     struct curl_slist *headers = nullptr;
     headers = curl_slist_append(headers, "Expect:");
 
-    // 鉴权头：每次上报现读 device_token，参数动态变更后无需重启节点
+    // 鉴权头：token: Bearer <device_token>，每次上报现读，参数动态变更后无需重启
     std::string device_token_raw =
         get_device_token_fn_ ? get_device_token_fn_() : std::string();
-    std::string device_token = extractDeviceToken(device_token_raw);
+    std::string device_token = toBearerValue(extractDeviceToken(device_token_raw));
     if (device_token.empty()) {
         ROS_WARN_STREAM("[AbnormalReporter] device_token 未配置或为空，"
                         "本次上报不带 token header -> " << target_url);
@@ -280,7 +298,7 @@ void AbnormalReporter::processAndUploadAsync(std::string json_str) {
         std::string token_header = "token: " + device_token;
         headers = curl_slist_append(headers, token_header.c_str());
         ROS_INFO_STREAM("[AbnormalReporter] Attached token header: token: "
-                        << device_token.substr(0, 12) << "...("
+                        << device_token.substr(0, 19) << "...("
                         << device_token.size() << " chars)");
     }
 
